@@ -1,0 +1,9 @@
+node_modules
+data
+.git
+.gitignore
+*.log
+.DS_Store
+.env
+README.md
+config/monitors.json

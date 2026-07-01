@@ -1,0 +1,27 @@
+services:
+  uptimezen:
+    build: .
+    image: uptimezen:latest
+    container_name: uptimezen
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # Set your timezone so "last checked" times read correctly on the wall display.
+      - TZ=Europe/Stockholm
+      # Require a password to view/manage the dashboard. Leave unset to keep it
+      # open (LAN/homelab). This is the INITIAL password — you can change it later
+      # from Configuration → Change password (the new one persists). Changing this
+      # value and restarting re-applies it (a reset lever).
+      - UPTIMEZEN_PASSWORD=password
+    volumes:
+      # Persists the SQLite database (monitors + history) across restarts.
+      - ./data:/app/data
+      # Optional: drop a config/monitors.json here to bulk-import on first run.
+      - ./config:/app/config:ro
+    # ICMP ping needs the NET_RAW capability. Docker grants it by default, so
+    # ping works out of the box. If your host hardens the default cap set,
+    # uncomment the block below.
+    # cap_add:
+    #   - NET_RAW

@@ -1,0 +1,32 @@
+# Server-side compose file: PULLS the prebuilt image from Docker Hub instead of
+# building from source. Copy this file (and an empty ./data dir) to the server.
+#
+#   1. docker compose -f docker-compose.prod.yml up -d
+#   2. To update later: docker compose -f docker-compose.prod.yml pull && \
+#                       docker compose -f docker-compose.prod.yml up -d
+#
+services:
+  uptimezen:
+    image: docker.io/wahlstedt/uptimezen:latest
+    container_name: uptimezen
+    restart: unless-stopped
+    pull_policy: always
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - TZ=Europe/Stockholm
+      # Optional: require a password to access the dashboard + API. Unset = open
+      # (the default). Strongly recommended for any shared/production deployment —
+      # uncomment and set a strong value. It becomes the INITIAL password; you can
+      # rotate it later in Configuration → Change password.
+      # - UPTIMEZEN_PASSWORD=change-me
+    volumes:
+      # Monitors + history persist here across updates. Back this up.
+      - ./data:/app/data
+      # Optional: first-run bulk import (see config/monitors.example.json).
+      # - ./config:/app/config:ro
+    # ICMP ping uses NET_RAW, which Docker grants by default. Uncomment if your
+    # host hardens the default capability set.
+    # cap_add:
+    #   - NET_RAW

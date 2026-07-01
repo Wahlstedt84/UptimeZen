@@ -1,0 +1,44 @@
+{
+  "_comment": "Copy this file to config/monitors.json to bulk-import monitors on the FIRST run (when the database is empty). After that, manage everything from the dashboard's Manage panel. Valid types: http, tcp, ping.",
+  "monitors": [
+    {
+      "name": "Home Router",
+      "type": "ping",
+      "target": "192.168.1.1",
+      "interval": 30,
+      "group": "Network"
+    },
+    {
+      "name": "NAS (SMB)",
+      "type": "tcp",
+      "target": "192.168.1.10",
+      "port": 445,
+      "interval": 60,
+      "group": "Storage"
+    },
+    {
+      "name": "Home Assistant",
+      "type": "http",
+      "target": "http://192.168.1.20:8123",
+      "interval": 60,
+      "expectedStatus": "200-399",
+      "group": "Services"
+    },
+    {
+      "name": "Pi-hole Admin",
+      "type": "http",
+      "target": "http://192.168.1.30/admin",
+      "keyword": "Pi-hole",
+      "interval": 60,
+      "group": "Services"
+    },
+    {
+      "name": "Proxmox",
+      "type": "http",
+      "target": "https://192.168.1.40:8006",
+      "ignoreTls": true,
+      "interval": 60,
+      "group": "Services"
+    }
+  ]
+}

@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>UptimeZen</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top bar -->
+    <header class="topbar">
+      <a class="brand" href="#dashboard" id="brandLink">
+        <span class="brand-dot"></span>
+        <h1 id="appTitle">UptimeZen</h1>
+      </a>
+
+      <div class="status-banner" id="statusBanner">
+        <span class="banner-icon"></span>
+        <span id="bannerText">Loading…</span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="clock">
+          <span id="clockTime" class="clock-time">--:--</span>
+          <span id="clockDate" class="clock-date"></span>
+        </div>
+        <button class="btn" id="backBtn" hidden>← Dashboard</button>
+        <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M16 17v-3H9v-4h7V7l5 5-5 5zM14 2a2 2 0 0 1 2 2v2h-2V4H5v16h9v-2h2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9z"/></svg>
+        </button>
+        <button class="icon-btn" id="arrangeBtn" title="Arrange monitors" aria-label="Arrange monitors">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M10 9V6H7l5-5 5 5h-3v3h-4zm-1 1H6V7l-5 5 5 5v-3h3v-4zm6 0v4h3v3l5-5-5-5v3h-3zm-3 5h4v-1h-4v1zm-1 0v-1H7v-3l-5 5 5 5v-3h4zm1-1h4v3h3l-5 5-5-5h3v-3z"/></svg>
+        </button>
+        <button class="icon-btn" id="fullscreenBtn" title="Toggle fullscreen (wall display)" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M8 3H5a2 2 0 0 0-2 2v3h2V5h3V3zm8 0v2h3v3h2V5a2 2 0 0 0-2-2h-3zM5 16H3v3a2 2 0 0 0 2 2h3v-2H5v-3zm14 3h-3v2h3a2 2 0 0 0 2-2v-3h-2v3z"/></svg>
+        </button>
+        <button class="icon-btn" id="configBtn" title="Configuration" aria-label="Configuration">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4a7 7 0 0 0-.1-1.1l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.9-1.1l-.4-2.6h-4l-.4 2.6a7 7 0 0 0-1.9 1.1l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 3 12c0 .4 0 .7.1 1.1l-2 1.6 2 3.4 2.4-1c.6.5 1.2.8 1.9 1.1l.4 2.6h4l.4-2.6c.7-.3 1.3-.6 1.9-1.1l2.4 1 2-3.4-2-1.6c.1-.4.1-.7.1-1.1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ===== Dashboard view ===== -->
+    <div id="view-dashboard">
+      <section class="summary" id="summary"></section>
+
+      <main class="grid-wrap">
+        <div id="groups"></div>
+        <div id="emptyState" class="empty-state" hidden>
+          <div class="empty-emoji">📡</div>
+          <h2>No monitors yet</h2>
+          <p>Add your first server or service to start watching it.</p>
+          <a class="btn btn-primary" href="#config">+ Add a monitor</a>
+        </div>
+      </main>
+    </div>
+
+    <!-- ===== Config view ===== -->
+    <section id="view-config" class="config-view" hidden>
+      <div class="config-head">
+        <h2>Configuration</h2>
+        <p class="muted">Add and manage the servers and services you want to monitor.</p>
+      </div>
+
+      <div class="config-grid">
+        <!-- Left: add / edit form -->
+        <div class="config-card">
+          <h3 id="formHeading">Add a monitor</h3>
+          <form id="monitorForm" class="mon-form" autocomplete="off">
+            <input type="hidden" id="monitorId" />
+
+            <div class="field">
+              <label for="f_name">Name</label>
+              <input id="f_name" name="name" placeholder="e.g. Home Assistant" required />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="f_type">Type</label>
+                <select id="f_type" name="type">
+                  <option value="http">HTTP(S)</option>
+                  <option value="tcp">TCP Port</option>
+                  <option value="ping">Ping (ICMP)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f_group">Group <span class="muted">(optional)</span></label>
+                <input id="f_group" name="group" placeholder="e.g. Network" list="groupList" />
+                <datalist id="groupList"></datalist>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="f_target" id="targetLabel">URL</label>
+              <input id="f_target" name="target" placeholder="https://192.168.1.20:8123" required />
+              <small class="hint" id="targetHint">Full URL including http:// or https://</small>
+            </div>
+
+            <div class="field-row">
+              <div class="field" id="portField" hidden>
+                <label for="f_port">Port</label>
+                <input id="f_port" name="port" type="number" min="1" max="65535" placeholder="445" />
+              </div>
+              <div class="field">
+                <label for="f_interval">Check every (s)</label>
+                <input id="f_interval" name="interval" type="number" min="5" value="60" />
+              </div>
+              <div class="field">
+                <label for="f_timeout">Timeout (s)</label>
+                <input id="f_timeout" name="timeout" type="number" min="1" value="10" />
+              </div>
+            </div>
+
+            <!-- HTTP-only options -->
+            <div id="httpOptions">
+              <div class="field-row">
+                <div class="field">
+                  <label for="f_method">Method</label>
+                  <select id="f_method" name="method">
+                    <option>GET</option><option>HEAD</option><option>POST</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f_expected">Accepted status</label>
+                  <input id="f_expected" name="expectedStatus" value="200-399" placeholder="200-399" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="f_keyword">Keyword in response <span class="muted">(optional)</span></label>
+                <input id="f_keyword" name="keyword" placeholder="e.g. Pi-hole" />
+              </div>
+              <label class="check">
+                <input type="checkbox" id="f_ignoreTls" name="ignoreTls" />
+                <span>Ignore TLS certificate errors (self-signed)</span>
+              </label>
+            </div>
+
+            <label class="check">
+              <input type="checkbox" id="f_notify" name="notify" checked />
+              <span>Send notifications for this monitor</span>
+            </label>
+
+            <details class="advanced">
+              <summary>Advanced</summary>
+              <div class="field-row">
+                <div class="field">
+                  <label for="f_retries">Retries before "down"</label>
+                  <input id="f_retries" name="retries" type="number" min="0" max="10" value="1" />
+                </div>
+                <div class="field">
+                  <label for="f_degraded">Degraded over (ms) <span class="muted">(optional)</span></label>
+                  <input id="f_degraded" name="degradedThreshold" type="number" min="1" placeholder="e.g. 800" />
+                </div>
+              </div>
+            </details>
+
+            <div class="form-error" id="formError" hidden></div>
+
+            <div class="form-actions">
+              <button type="button" class="btn" id="cancelEdit" hidden>Cancel</button>
+              <button type="submit" class="btn btn-primary" id="submitBtn">+ Add monitor</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right: monitor list + dashboard settings -->
+        <div class="config-col">
+          <div class="config-card">
+            <h3>Your monitors (<span id="monCount">0</span>)</h3>
+            <ul class="manage-list" id="manageList"></ul>
+            <p class="muted" id="listEmpty" hidden>No monitors yet — add one on the left.</p>
+          </div>
+
+          <div class="config-card">
+            <h3>Dashboard settings</h3>
+            <div class="field-row">
+              <div class="field">
+                <label for="s_title">Title</label>
+                <input id="s_title" placeholder="UptimeZen" />
+              </div>
+              <div class="field">
+                <label for="s_refresh">Refresh (s)</label>
+                <input id="s_refresh" type="number" min="2" max="300" value="5" />
+              </div>
+            </div>
+            <button class="btn" id="saveSettings">Save dashboard settings</button>
+          </div>
+
+          <div class="config-card">
+            <h3>Notifications (Slack)</h3>
+            <p class="muted">Get a Slack message when a monitor goes down or recovers.</p>
+            <label class="check">
+              <input type="checkbox" id="n_enabled" />
+              <span>Enable Slack notifications</span>
+            </label>
+            <div class="field">
+              <label for="n_url">Slack webhook URL</label>
+              <input id="n_url" type="password" placeholder="https://hooks.slack.com/services/…" autocomplete="off" />
+              <small class="hint" id="n_hint">Not configured.</small>
+            </div>
+            <div class="form-actions" style="justify-content:flex-start">
+              <button type="button" class="btn btn-primary" id="n_save">Save</button>
+              <button type="button" class="btn" id="n_test">Send test</button>
+              <button type="button" class="btn btn-danger" id="n_remove" hidden>Remove</button>
+            </div>
+          </div>
+
+          <div class="config-card" id="passwordCard" hidden>
+            <h3>Change password</h3>
+            <form id="passwordForm" autocomplete="off">
+              <div class="field">
+                <label for="pw_current">Current password</label>
+                <input id="pw_current" type="password" autocomplete="current-password" />
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="pw_new">New password</label>
+                  <input id="pw_new" type="password" autocomplete="new-password" />
+                </div>
+                <div class="field">
+                  <label for="pw_confirm">Confirm new</label>
+                  <input id="pw_confirm" type="password" autocomplete="new-password" />
+                </div>
+              </div>
+              <div class="form-error" id="pwError" hidden></div>
+              <button type="submit" class="btn" id="pwBtn">Update password</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Monitor detail view ===== -->
+    <section id="view-monitor" class="detail-view" hidden>
+      <div class="detail-head">
+        <div class="detail-title">
+          <span class="dot" id="d_dot"></span>
+          <div class="detail-titletext">
+            <h2 id="d_name">—</h2>
+            <div class="detail-sub">
+              <span class="type-badge" id="d_type"></span>
+              <span id="d_target"></span>
+            </div>
+          </div>
+        </div>
+        <div class="detail-actions">
+          <button class="btn btn-sm" id="d_test">Test now</button>
+          <button class="btn btn-sm" id="d_toggle">Pause</button>
+          <button class="btn btn-sm" id="d_edit">Edit</button>
+        </div>
+      </div>
+
+      <div class="summary" id="d_stats"></div>
+
+      <div class="config-card">
+        <div class="chart-head">
+          <h3>Response time</h3>
+          <div class="range-tabs" id="d_ranges">
+            <button data-range="24h" class="active">24h</button>
+            <button data-range="7d">7d</button>
+            <button data-range="30d">30d</button>
+          </div>
+        </div>
+        <div class="chart-wrap" id="d_chart"></div>
+      </div>
+
+      <div class="config-card">
+        <h3>Incidents <span class="muted" id="d_incCount"></span></h3>
+        <ul class="incident-list" id="d_incidents"></ul>
+        <p class="muted" id="d_incEmpty" hidden>No downtime recorded in this range 🎉</p>
+      </div>
+    </section>
+
+    <footer class="footbar">
+      <span id="lastUpdated">—</span>
+      <span class="foot-sep">·</span>
+      <span>UptimeZen</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Login overlay (shown only when auth is enabled and you're signed out) -->
+  <div id="login" class="login-overlay" hidden>
+    <form id="loginForm" class="login-card">
+      <div class="login-brand"><span class="brand-dot"></span><h1>UptimeZen</h1></div>
+      <p class="login-sub">Enter the password to continue.</p>
+      <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" required />
+      <div class="login-error" id="loginError" hidden></div>
+      <button type="submit" class="btn btn-primary" id="loginBtn">Sign in</button>
+    </form>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

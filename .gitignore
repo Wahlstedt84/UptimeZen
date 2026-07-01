@@ -1,0 +1,6 @@
+node_modules/
+data/
+config/monitors.json
+*.log
+.DS_Store
+.env
