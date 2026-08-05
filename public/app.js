@@ -42,6 +42,10 @@ function setClass(node, cls) {
 function setAttr(node, name, val) {
   if ((node.getAttribute(name) || '') !== val) node.setAttribute(name, val);
 }
+function setAmbient(kind) {
+  // Drives the full-screen ambient glow (see .ambient in styles.css).
+  if (document.body.dataset.ambient !== kind) document.body.dataset.ambient = kind;
+}
 
 // ---- Formatting -----------------------------------------------------------
 
@@ -171,20 +175,25 @@ function renderBanner(s) {
   if (!state.online) {
     setClass(banner, 'status-banner bad');
     setText(text, 'Connection lost — retrying…');
+    setAmbient('offline');
     return;
   }
   if (s.total === 0) {
     setClass(banner, 'status-banner');
     setText(text, 'No monitors configured');
+    setAmbient('ok');
   } else if (s.down > 0) {
     setClass(banner, 'status-banner bad');
     setText(text, `${s.down} ${s.down === 1 ? 'monitor is' : 'monitors are'} down`);
+    setAmbient('bad');
   } else if (s.degraded > 0) {
     setClass(banner, 'status-banner warn');
     setText(text, `${s.degraded} ${s.degraded === 1 ? 'monitor is' : 'monitors are'} degraded`);
+    setAmbient('warn');
   } else {
     setClass(banner, 'status-banner ok');
     setText(text, 'All systems operational');
+    setAmbient('ok');
   }
 }
 

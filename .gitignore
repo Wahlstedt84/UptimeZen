@@ -4,3 +4,9 @@ config/monitors.json
 *.log
 .DS_Store
 .env
+
+# Locally installed agent skills (not shared via repo)
+.agents/
+skills-lock.json
+.claude/skills/
+.claude/settings.local.json

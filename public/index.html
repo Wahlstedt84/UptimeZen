@@ -9,6 +9,12 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Ambient state wash: fixed layers behind everything; JS toggles
+       body[data-ambient] so the whole screen reflects aggregate health. -->
+  <div class="ambient ambient-calm" aria-hidden="true"></div>
+  <div class="ambient ambient-warn" aria-hidden="true"></div>
+  <div class="ambient ambient-bad" aria-hidden="true"></div>
+
   <div id="app">
     <!-- Top bar -->
     <header class="topbar">

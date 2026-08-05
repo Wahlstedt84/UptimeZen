@@ -20,6 +20,8 @@ to install.
 
 - **Three check types** — HTTP/HTTPS (status code + keyword + self-signed TLS), TCP port, and ICMP ping
 - **Glanceable dashboard** — big status tiles, live heartbeat bars (bar height = response time), rolling uptime %, automatic grouping
+- **Status-aware ambient** — the whole background glows calm when everything's healthy and washes amber, then red, the moment something degrades or goes down — a signal you can read from across the room (respects `prefers-reduced-motion`)
+- **Instrument-style numerals** — response times, uptime, and the clock are set in a self-hosted monospace (Space Mono) for crisp, jitter-free readouts — still zero dependencies
 - **Per-monitor detail page** — click any card for a response-time graph (24h/7d/30d), multi-window uptime, and an incident log
 - **Drag-and-drop arrange** — reorder cards and groups (and move cards between groups) directly on the dashboard
 - **Optional password protection** — one env var puts a login in front of the dashboard + API

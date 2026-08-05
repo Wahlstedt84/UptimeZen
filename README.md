@@ -4,6 +4,8 @@ A beautiful, self-hosted uptime monitor for your home lab — like Uptime Kuma, 
 
 - **Monitor types:** HTTP/HTTPS (status code + keyword + self-signed TLS), TCP port, ICMP ping
 - **Glanceable dashboard:** big status tiles, live heartbeat bars (height = response time), uptime %, auto-grouping, fullscreen kiosk mode
+- **Status-aware ambient:** the whole background glows calm when everything's healthy and washes amber, then red, the moment something degrades or goes down — a signal you can read from across the room (respects `prefers-reduced-motion`)
+- **Instrument-style numerals:** response times, uptime, and the clock are set in a self-hosted monospace (Space Mono) for crisp, jitter-free readouts — still zero dependencies, since it's a bundled font file rather than an npm package
 - **Per-monitor detail page:** click any card for a response-time graph (24h/7d/30d), uptime windows, and an incident log
 - **Drag-and-drop arrange:** reorder cards and groups — and move cards between groups — right on the dashboard (click the arrange button to toggle)
 - **Optional password protection:** set one env var to put a login in front of the dashboard and API
@@ -172,7 +174,8 @@ src/
 └── scheduler.js  per-monitor self-rescheduling timers + history pruning
 public/
 ├── index.html    dashboard + manage drawer
-├── styles.css    dark, wall-display-friendly theme
+├── styles.css    dark theme + status-aware ambient glow
+├── fonts/        self-hosted Space Mono (OFL) for the data numerals
 └── app.js        live polling, keyed rendering, manage UI
 ```
 
