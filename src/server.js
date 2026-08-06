@@ -514,6 +514,7 @@ function seedIfEmpty() {
 seedIfEmpty();
 auth.initAuth();
 scheduler.start();
+notifications.start(); // resume any alert queue left over from before a restart
 
 server.listen(PORT, () => {
   console.log(`\n  UptimeZen running on http://0.0.0.0:${PORT}\n`);
@@ -522,6 +523,7 @@ server.listen(PORT, () => {
 let closed = false;
 function shutdown() {
   scheduler.stop();
+  notifications.stop();
   const done = () => {
     if (!closed) { closed = true; db.close(); }
     process.exit(0);

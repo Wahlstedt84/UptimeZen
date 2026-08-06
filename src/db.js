@@ -57,6 +57,21 @@ db.exec(`
     key   TEXT PRIMARY KEY,
     value TEXT
   );
+
+  CREATE TABLE IF NOT EXISTS notify_queue (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE,
+    kind       TEXT    NOT NULL,             -- 'down' | 'recovery' | 'netdown'
+    payload    TEXT    NOT NULL,             -- JSON: {text} or {since, count} for netdown
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    created_ts INTEGER NOT NULL,
+    next_ts    INTEGER NOT NULL              -- earliest time to (re)attempt delivery
+  );
+
+  CREATE TABLE IF NOT EXISTS alert_state (
+    monitor_id INTEGER PRIMARY KEY REFERENCES monitors(id) ON DELETE CASCADE,
+    state      TEXT NOT NULL                 -- 'delivered' | 'suppressed'
+  );
 `);
 
 // ---- Lightweight migrations (bring existing DBs up to date) ----------------
@@ -303,6 +318,100 @@ export function getIncidents(monitorId, sinceMs, nowMs) {
   if (open) incidents.push({ start: open.start, end: nowMs, reason: open.reason, ongoing: true });
   incidents.reverse(); // newest first
   return incidents.map((i) => ({ ...i, durationMs: i.end - i.start }));
+}
+
+// ---- Notification queue ----------------------------------------------------
+// Outbound alerts are persisted here until delivered, so an alert born during
+// a network outage (when the webhook is unreachable too) survives retries and
+// even a restart instead of being dropped.
+
+const stmtEnqueueNotify = db.prepare(
+  'INSERT INTO notify_queue (monitor_id, kind, payload, attempts, created_ts, next_ts) VALUES (?, ?, ?, 0, ?, ?)',
+);
+const stmtNextDueNotify = db.prepare(
+  'SELECT * FROM notify_queue WHERE next_ts <= ? ORDER BY next_ts ASC, id ASC LIMIT 1',
+);
+const stmtNextNotifyAt = db.prepare('SELECT MIN(next_ts) AS t FROM notify_queue');
+const stmtPendingByKind = db.prepare('SELECT * FROM notify_queue WHERE kind = ? ORDER BY id ASC');
+const stmtPendingDownFor = db.prepare(
+  "SELECT * FROM notify_queue WHERE kind = 'down' AND monitor_id = ? LIMIT 1",
+);
+const stmtDeleteNotify = db.prepare('DELETE FROM notify_queue WHERE id = ?');
+const stmtDeferNotify = db.prepare(
+  'UPDATE notify_queue SET attempts = attempts + 1, next_ts = ? WHERE id = ?',
+);
+const stmtUpdateNotifyPayload = db.prepare('UPDATE notify_queue SET payload = ? WHERE id = ?');
+
+export function enqueueNotification(monitorId, kind, payload, delayMs = 0) {
+  const now = Date.now();
+  stmtEnqueueNotify.run(monitorId, kind, JSON.stringify(payload), now, now + delayMs);
+}
+
+export function nextDueNotification(now) {
+  return stmtNextDueNotify.get(now) || null;
+}
+
+// MIN(next_ts) across the queue, or null when it's empty — drives the drain timer.
+export function nextNotificationAt() {
+  const r = stmtNextNotifyAt.get();
+  return r && r.t != null ? r.t : null;
+}
+
+export function pendingNotifications(kind) {
+  return stmtPendingByKind.all(kind);
+}
+
+export function pendingDownAlert(monitorId) {
+  return stmtPendingDownFor.get(monitorId) || null;
+}
+
+export function deleteNotification(id) {
+  stmtDeleteNotify.run(id);
+}
+
+export function deferNotification(id, nextTs) {
+  stmtDeferNotify.run(nextTs, id);
+}
+
+export function updateNotificationPayload(id, payload) {
+  stmtUpdateNotifyPayload.run(JSON.stringify(payload), id);
+}
+
+// Tracks what the channel was told about a monitor's current outage, so the
+// recovery side can stay consistent with it ('delivered' = down alert went
+// out, 'suppressed' = folded into a mass-outage message). Cleared on recovery.
+const stmtGetAlertState = db.prepare('SELECT state FROM alert_state WHERE monitor_id = ?');
+const stmtSetAlertState = db.prepare(
+  'INSERT INTO alert_state (monitor_id, state) VALUES (?, ?) ON CONFLICT(monitor_id) DO UPDATE SET state = excluded.state',
+);
+const stmtClearAlertState = db.prepare('DELETE FROM alert_state WHERE monitor_id = ?');
+
+export function getAlertState(monitorId) {
+  const r = stmtGetAlertState.get(monitorId);
+  return r ? r.state : null;
+}
+
+export function setAlertState(monitorId, state) {
+  stmtSetAlertState.run(monitorId, state);
+}
+
+export function clearAlertState(monitorId) {
+  stmtClearAlertState.run(monitorId);
+}
+
+// Latest status across all active monitors, used to spot "everything is down
+// at once" — the signature of the monitoring host losing its own network.
+// DEGRADED counts as reachable: one slow-but-alive monitor proves connectivity.
+const stmtDownSummary = db.prepare(`
+  SELECT COUNT(*) AS total, COALESCE(SUM(last_status = 0), 0) AS down FROM (
+    SELECT (SELECT status FROM heartbeats h WHERE h.monitor_id = m.id
+            ORDER BY h.ts DESC LIMIT 1) AS last_status
+    FROM monitors m WHERE m.active = 1
+  ) WHERE last_status IS NOT NULL
+`);
+
+export function getDownSummary() {
+  return stmtDownSummary.get();
 }
 
 // ---- Settings -------------------------------------------------------------

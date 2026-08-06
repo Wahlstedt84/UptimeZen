@@ -97,6 +97,8 @@ Environment variables (see `docker-compose.yml`):
 | `RETENTION_DAYS` | `30` | How long heartbeat history is kept |
 | `UPTIMEZEN_PASSWORD` | _(unset)_ | Set to require a login. Unset = open (no auth). |
 | `UPTIMEZEN_SESSION_DAYS` | `30` | How long a login session stays valid |
+| `NOTIFY_GRACE_SEC` | `30` | How long an outage must last before a down alert is sent (shorter blips stay silent) |
+| `NOTIFY_RETRY_SEC` | `30` | Base delay before a failed alert delivery is retried (backs off up to 10×) |
 
 ### Authentication
 
@@ -136,7 +138,22 @@ Alerts fire only on **state changes** — one message when something goes down, 
 when it recovers (with the downtime duration) — never on every check. Each monitor
 has a **"Send notifications"** toggle (on by default) so you can mute noisy ones.
 The webhook URL is stored in the database and only ever shown **masked** in the UI.
-Delivery failures are logged and retried once; they never affect monitoring.
+
+Alerting is built to stay honest when the network itself misbehaves:
+
+- **Grace period** — a down alert is sent only if the outage outlasts
+  `NOTIFY_GRACE_SEC` (default 30s), so a single dropped check never pages anyone.
+- **Guaranteed pairing** — a "recovered" message is only sent when its matching
+  down alert was actually delivered (or delivery was attempted and kept failing —
+  then the recovery message doubles as the outage report). No more mystery
+  green messages for outages you never heard about.
+- **Mass-outage collapse** — if *every* monitor goes down at once, that's the
+  monitoring host losing its own connectivity, not N real outages. Instead of a
+  flood of false alerts you get one "Monitoring interrupted" message once the
+  network is back.
+- **Persistent delivery queue** — alerts that can't be delivered (Slack
+  unreachable, 5xx) are queued in SQLite and retried with backoff for up to 24h,
+  surviving restarts. Delivery never affects monitoring itself.
 
 ### A note on ICMP ping
 

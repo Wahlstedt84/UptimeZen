@@ -114,6 +114,14 @@ duration) — never every check. Each monitor has a per-monitor toggle, and the
 webhook URL is shown only masked in the UI. Zero extra dependencies — it's a plain
 HTTPS POST.
 
+Alerting stays honest when the network itself misbehaves: down alerts wait out a
+short grace period (`NOTIFY_GRACE_SEC`, default 30s) so single blips stay silent;
+recoveries are only sent when their down alert was actually delivered; if *every*
+monitor goes down at once (= the monitoring host lost its own connectivity) the
+flood collapses into one "Monitoring interrupted" message; and undeliverable
+alerts are queued in SQLite and retried with backoff for up to 24h, surviving
+restarts.
+
 ---
 
 ## Authentication
@@ -164,6 +172,8 @@ right architecture for your host automatically.
 | `RETENTION_DAYS` | `30` | How long heartbeat history is kept |
 | `UPTIMEZEN_PASSWORD` | _(unset)_ | Set to require a login. Unset = open (no auth). |
 | `UPTIMEZEN_SESSION_DAYS` | `30` | How long a login session stays valid |
+| `NOTIFY_GRACE_SEC` | `30` | How long an outage must last before a down alert is sent (shorter blips stay silent) |
+| `NOTIFY_RETRY_SEC` | `30` | Base delay before a failed alert delivery is retried (backs off up to 10×) |
 
 ### Volumes
 
