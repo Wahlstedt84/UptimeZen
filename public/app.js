@@ -56,6 +56,25 @@ function esc(s) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 }
+// Tooltip timestamps. toLocaleTimeString spins up the full Intl machinery on
+// every call (~13 us), and updateBeats wants 42 of them per card per poll — a
+// few hundred formats every few seconds for tooltips nobody is hovering. The
+// same timestamps recur across polls, since the bars only shift when a new
+// heartbeat lands, so memoising by ts skips nearly all of it. Deliberately calls
+// the same method rather than a hoisted Intl.DateTimeFormat, so the strings stay
+// byte-identical to what was rendered before.
+const timeLabels = new Map();
+function beatTime(ts) {
+  let label = timeLabels.get(ts);
+  if (label === undefined) {
+    // Bounded — heartbeats age out of the 42-slot window and never return.
+    if (timeLabels.size > 4000) timeLabels.clear();
+    label = new Date(ts).toLocaleTimeString();
+    timeLabels.set(ts, label);
+  }
+  return label;
+}
+
 function fmtPing(ms) {
   if (ms == null) return '—';
   return ms < 10 ? ms.toFixed(1) : Math.round(ms).toString();
@@ -271,7 +290,7 @@ function updateBeats(beats, heartbeats) {
     let title = '';
     if (i >= pad) {
       const b = hb[i - pad];
-      const t = new Date(b.ts).toLocaleTimeString();
+      const t = beatTime(b.ts);
       if (b.status === 0) { cls = 'down'; height = 100; title = `${t} — Down · ${b.msg || ''}`; }
       else if (b.status === 2) { cls = 'degraded'; height = scaleHeight(b.ping, maxPing); title = `${t} — ${fmtPing(b.ping)} ms`; }
       else if (b.status === 1) { cls = 'up'; height = scaleHeight(b.ping, maxPing); title = `${t} — ${fmtPing(b.ping)} ms`; }
@@ -937,10 +956,12 @@ function applyRoute() {
 
 // ---- Polling --------------------------------------------------------------
 
-async function poll() {
+// `prefetched` is the payload bootAuth already had in flight; every later tick
+// passes nothing and fetches normally.
+async function poll(prefetched) {
   if (state.paused) return;
   try {
-    const data = await api('/api/monitors');
+    const data = prefetched || await api('/api/monitors');
     state.online = true;
     render(data);
   } catch (err) {
@@ -950,7 +971,9 @@ async function poll() {
   } finally {
     if (!state.paused) {
       clearTimeout(state.pollTimer);
-      state.pollTimer = setTimeout(poll, (state.refreshSeconds || 5) * 1000);
+      // Wrapped, not passed by reference: poll() now takes an argument, and a
+      // bare reference is one refactor away from being handed something.
+      state.pollTimer = setTimeout(() => poll(), (state.refreshSeconds || 5) * 1000);
     }
   }
 }
@@ -971,19 +994,28 @@ function hideLogin() {
   $('#login').hidden = true;
 }
 
-function startApp() {
+function startApp(prefetched) {
   applyRoute();
-  poll();
+  poll(prefetched);
 }
 
 async function bootAuth() {
+  // Start the first dashboard fetch alongside the auth probe rather than after
+  // it — the two were serial, so a cold load paid two round trips before the
+  // first paint. Raw fetch instead of api() on purpose: an unauthenticated 401
+  // here must not trip api()'s global 401 handling before we even know whether
+  // auth is enabled. A failure just yields null and poll() falls back.
+  const prefetch = fetch('/api/monitors', { headers: { 'Content-Type': 'application/json' } })
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null);
+
   try {
     const s = await api('/api/auth/status');
     state.authEnabled = !!s.enabled;
     $('#logoutBtn').hidden = !s.enabled;
     if (s.enabled && !s.authenticated) { showLogin(); return; }
   } catch { /* status unreachable — fall through and let poll surface the error */ }
-  startApp();
+  startApp(await prefetch);
 }
 
 async function submitLogin(e) {

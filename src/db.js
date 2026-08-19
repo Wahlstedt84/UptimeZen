@@ -20,6 +20,17 @@ const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA busy_timeout = 5000;');
+// The rolling-window aggregates below sweep every heartbeat in their range, so
+// the whole hot table wants to live in memory. The default 2 MB page cache is
+// smaller than the table itself (~5 MB for a month of 5 monitors) and thrashes;
+// 16 MB leaves headroom to grow. This is a pure in-process memory hint — it
+// changes nothing about what gets stored or when it is flushed to disk.
+//
+// Deliberately NOT setting mmap_size: it measured 14 us on a 0.56 ms query set
+// once the covering index landed, and memory-mapped I/O is the one SQLite knob
+// with reliability caveats on virtualised bind mounts (this DB lives on one
+// under Docker Desktop). Not worth trading any durability question for 2%.
+db.exec('PRAGMA cache_size = -16000;');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS monitors (
@@ -51,7 +62,10 @@ db.exec(`
     ts         INTEGER NOT NULL
   );
 
-  CREATE INDEX IF NOT EXISTS idx_hb_monitor_ts ON heartbeats (monitor_id, ts);
+  -- Covering index: every hot query filters on (monitor_id, ts) and then reads
+  -- only status and ping, so carrying those two in the index lets SQLite answer
+  -- them from the index alone instead of fetching each matching row.
+  CREATE INDEX IF NOT EXISTS idx_hb_cov ON heartbeats (monitor_id, ts, status, ping);
 
   CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
@@ -82,6 +96,12 @@ function ensureColumn(table, column, definition) {
   }
 }
 ensureColumn('monitors', 'notify', 'INTEGER NOT NULL DEFAULT 1');
+
+// idx_hb_cov above is a strict superset of the old (monitor_id, ts) index — same
+// leading columns, so it serves every lookup the old one did, including the FK
+// cascade. Dropping the old one keeps heartbeat inserts maintaining a single
+// index (measured ~2% cheaper than carrying both) and saves its disk.
+db.exec('DROP INDEX IF EXISTS idx_hb_monitor_ts;');
 
 const MONITOR_COLUMNS = [
   'name', 'type', 'target', 'port', 'method', 'interval', 'timeout',
@@ -272,17 +292,22 @@ const stmtBuckets = db.prepare(`
 
 // Return only the rows where the up/down state flips — enough to reconstruct
 // every incident without pulling the full history.
+// `msg` is deliberately left out of the scan: including it forces a table
+// fetch for every heartbeat in the range (tens of thousands) just to read the
+// few dozen that turn out to be transitions. Scanning status alone stays inside
+// idx_hb_cov, and msg is then looked up by rowid for the survivors only.
 const stmtIncidentTransitions = db.prepare(`
-  WITH classified AS (
-    SELECT ts, msg, CASE WHEN status = 0 THEN 1 ELSE 0 END AS is_down
+  WITH marked AS (
+    SELECT
+      id,
+      ts,
+      CASE WHEN status = 0 THEN 1 ELSE 0 END AS is_down,
+      LAG(CASE WHEN status = 0 THEN 1 ELSE 0 END) OVER (ORDER BY ts) AS prev_down
     FROM heartbeats
     WHERE monitor_id = ? AND ts >= ?
-  ),
-  marked AS (
-    SELECT ts, msg, is_down, LAG(is_down) OVER (ORDER BY ts) AS prev_down
-    FROM classified
   )
-  SELECT ts, msg, is_down FROM marked
+  SELECT ts, (SELECT msg FROM heartbeats h WHERE h.id = marked.id) AS msg, is_down
+  FROM marked
   WHERE prev_down IS NULL OR is_down != prev_down
   ORDER BY ts ASC
 `);

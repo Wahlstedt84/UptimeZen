@@ -1,9 +1,10 @@
 // UptimeZen HTTP server: serves the dashboard and a small JSON API.
 // Zero dependencies — built on node:http and node:fs.
 import http from 'node:http';
-import { readFile, readFileSync, existsSync } from 'node:fs';
+import { readFile, readFileSync, existsSync, stat } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, normalize, extname } from 'node:path';
+import { createHash } from 'node:crypto';
 import * as db from './db.js';
 import * as scheduler from './scheduler.js';
 import * as auth from './auth.js';
@@ -14,6 +15,10 @@ const PUBLIC_DIR = join(__dirname, '..', 'public');
 const PORT = Number(process.env.PORT || 3000);
 
 const DAY = 24 * 60 * 60 * 1000;
+
+// The dashboard's heartbeat bars render a fixed 42 slots (SLOTS in app.js), so
+// sending more per monitor only inflates the payload and the scan behind it.
+const DASHBOARD_BEATS = 42;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -136,10 +141,9 @@ function buildDashboard() {
   let pingCount = 0;
 
   for (const m of monitors) {
-    const heartbeats = db.getRecentHeartbeats(m.id, 50);
+    const heartbeats = db.getRecentHeartbeats(m.id, DASHBOARD_BEATS);
     const latest = heartbeats.length ? heartbeats[heartbeats.length - 1] : null;
     const uptime24h = db.getUptime(m.id, now - DAY);
-    const uptime30d = db.getUptime(m.id, now - 30 * DAY);
     const avgPing24h = db.getAvgPing(m.id, now - DAY);
 
     let effectiveStatus;
@@ -192,7 +196,6 @@ function buildDashboard() {
       message: latest ? latest.msg : 'Awaiting first check',
       lastCheck: latest ? latest.ts : null,
       uptime24h,
-      uptime30d,
       avgPing24h,
       heartbeats: heartbeats.map((h) => ({ status: h.status, ping: h.ping, ts: h.ts, msg: h.msg })),
     });
@@ -262,6 +265,42 @@ function buildMonitorDetail(id, rangeKey) {
 
 // ---- Static files ---------------------------------------------------------
 
+// Assets are held in memory and revalidated against mtime+size on every request,
+// so an edited file is still picked up immediately — the same guarantee the old
+// no-store header gave. The difference is that an unchanged asset now answers a
+// conditional request with an empty 304 instead of resending the body, so a
+// wall display reloading the page stops refetching ~130 KB of JS, CSS and fonts.
+const staticCache = new Map(); // filePath -> { key, etag, content, type }
+
+function notFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+}
+
+// True when the client already holds this exact version. Browsers echo the ETag
+// verbatim, but the header is allowed to carry a list.
+function etagMatches(header, etag) {
+  if (!header) return false;
+  return header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag);
+}
+
+function sendAsset(req, res, entry) {
+  const headers = {
+    'Content-Type': entry.type,
+    ETag: entry.etag,
+    // no-cache means "revalidate before every use" — not "don't store". The
+    // client must still check in, so it can never render a stale asset, but a
+    // matching ETag saves the transfer.
+    'Cache-Control': 'no-cache',
+  };
+  if (etagMatches(req.headers['if-none-match'], entry.etag)) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  res.writeHead(200, headers);
+  res.end(entry.content);
+}
+
 function serveStatic(req, res) {
   let pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (pathname === '/') pathname = '/index.html';
@@ -271,17 +310,31 @@ function serveStatic(req, res) {
     res.writeHead(403).end('Forbidden');
     return;
   }
-  readFile(filePath, (err, content) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+  stat(filePath, (statErr, st) => {
+    if (statErr || !st.isFile()) {
+      notFound(res);
       return;
     }
-    res.writeHead(200, {
-      'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
-      // Always serve fresh assets — avoids stale cached HTML/CSS/JS after updates.
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    const key = `${st.mtimeMs}:${st.size}`;
+    const cached = staticCache.get(filePath);
+    if (cached && cached.key === key) {
+      sendAsset(req, res, cached);
+      return;
+    }
+    readFile(filePath, (err, content) => {
+      if (err) {
+        notFound(res);
+        return;
+      }
+      const entry = {
+        key,
+        etag: `"${createHash('sha1').update(content).digest('base64url')}"`,
+        content,
+        type: MIME[extname(filePath)] || 'application/octet-stream',
+      };
+      staticCache.set(filePath, entry);
+      sendAsset(req, res, entry);
     });
-    res.end(content);
   });
 }
 

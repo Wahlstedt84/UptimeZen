@@ -1,6 +1,6 @@
 {
   "name": "uptimezen",
-  "version": "1.0.0",
+  "version": "2.3.2",
   "description": "A beautiful, self-hosted uptime monitoring dashboard for your home lab. Zero dependencies.",
   "type": "module",
   "private": true,
